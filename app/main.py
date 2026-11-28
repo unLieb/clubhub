@@ -20,6 +20,7 @@ from fastapi import FastAPI, Request, Depends, Form, File, UploadFile, Backgroun
 from fastapi.responses import RedirectResponse, Response, HTMLResponse, FileResponse
 from starlette.background import BackgroundTask
 from fastapi.staticfiles import StaticFiles
+from starlette.concurrency import run_in_threadpool
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 from pydantic import BaseModel
@@ -5832,23 +5833,24 @@ def app_snapshot(request: Request, db: Session = Depends(get_db)):
     }
 
 
-@app.get("/api/app/inbox")
-async def app_inbox(request: Request, device: str = Query(..., min_length=8, max_length=64),
-                    after: int = Query(-1), wait: int = Query(0, ge=0, le=30)):
-    """Long-Polling-Abholung fuer die Android-App (Session-Cookie des WebViews).
-    Registriert das Geraet beim ersten Aufruf als Push-Abo des angemeldeten
-    Nutzers (Endpoint "app:<device>") und liefert neue Nachrichten ab id
-    `after`. after < 0 = erster Aufruf: nur die aktuelle Position melden,
-    keine alten Nachrichten nachliefern."""
-    if not re.fullmatch(r"[A-Za-z0-9-]+", device):
-        raise HTTPException(status_code=400, detail="Ungueltige Geraete-ID")
-    endpoint = f"{push.APP_ENDPOINT_PREFIX}{device}"
+# Wie oft ein Datenbankschritt der App-Abfrage bei "database is locked"
+# versucht wird (je Versuch wartet SQLite selbst ca. 5 s).
+_INBOX_LOCK_ATTEMPTS = 5
 
+
+def _is_db_locked(exc: OperationalError) -> bool:
+    return "database is locked" in str(exc).lower()
+
+
+def _app_inbox_register(request: Request, device: str):
+    """Angemeldeten Nutzer pruefen und das Geraet als Push-Abo eintragen.
+    Liefert die Arbeitszeit-Fenster oder None (nicht angemeldet)."""
+    endpoint = f"{push.APP_ENDPOINT_PREFIX}{device}"
     db = SessionLocal()
     try:
         user = get_current_user(request, db)
         if not user:
-            return Response('{"ok": false}', status_code=401, media_type="application/json")
+            return None
         # Arbeitszeiten der eigenen Gruppen (Stunden): die App fragt den Standort nur dann
         # regelmaessig ab, wenn gerade Arbeitszeit ist (Akku). Leere Liste = keine Einschraenkung
         # (mind. eine Gruppe ohne Arbeitszeit oder gar keine Gruppe).
@@ -5867,27 +5869,73 @@ async def app_inbox(request: Request, device: str = Query(..., min_length=8, max
                 user_agent=request.headers.get("user-agent", "")[:255],
             ))
         db.commit()
+        return windows
     finally:
         db.close()
 
-    deadline = datetime.now().timestamp() + wait
-    while True:
-        db = SessionLocal()
+
+def _app_inbox_fetch(device: str, after: int):
+    """after < 0: aktuelle Position (int). Sonst die neuen Nachrichten (Liste)."""
+    db = SessionLocal()
+    try:
+        if after < 0:
+            last = db.query(models.AppInboxMessage.id).order_by(models.AppInboxMessage.id.desc()).first()
+            return last[0] if last else 0
+        rows = (
+            db.query(models.AppInboxMessage)
+            .filter(models.AppInboxMessage.device == device, models.AppInboxMessage.id > after)
+            .order_by(models.AppInboxMessage.id).limit(50).all()
+        )
+        return [{"id": r.id, "title": r.title, "message": r.message, "url": r.url or "/"} for r in rows]
+    finally:
+        db.close()
+
+
+async def _retry_locked(func, *args):
+    """Fuehrt einen Datenbankschritt im Threadpool aus (blockiert so den
+    Server nicht) und versucht es bei gesperrter Datenbank erneut."""
+    for attempt in range(1, _INBOX_LOCK_ATTEMPTS + 1):
         try:
-            q = db.query(models.AppInboxMessage).filter(models.AppInboxMessage.device == device)
-            if after < 0:
-                last = db.query(models.AppInboxMessage.id).order_by(models.AppInboxMessage.id.desc()).first()
-                return {"ok": True, "messages": [], "last_id": last[0] if last else 0, "work_hours": windows}
-            rows = q.filter(models.AppInboxMessage.id > after).order_by(models.AppInboxMessage.id).limit(50).all()
-            if rows:
-                return {
-                    "ok": True,
-                    "messages": [{"id": r.id, "title": r.title, "message": r.message, "url": r.url or "/"} for r in rows],
-                    "last_id": rows[-1].id,
-                    "work_hours": windows,
-                }
-        finally:
-            db.close()
+            return await run_in_threadpool(func, *args)
+        except OperationalError as exc:
+            if not _is_db_locked(exc) or attempt == _INBOX_LOCK_ATTEMPTS:
+                raise
+            await asyncio.sleep(1)
+
+
+@app.get("/api/app/inbox")
+async def app_inbox(request: Request, device: str = Query(..., min_length=8, max_length=64),
+                    after: int = Query(-1), wait: int = Query(0, ge=0, le=30)):
+    """Long-Polling-Abholung fuer die Android-App (Session-Cookie des WebViews).
+    Registriert das Geraet beim ersten Aufruf als Push-Abo des angemeldeten
+    Nutzers (Endpoint "app:<device>") und liefert neue Nachrichten ab id
+    `after`. after < 0 = erster Aufruf: nur die aktuelle Position melden,
+    keine alten Nachrichten nachliefern. Alle Datenbankzugriffe laufen im
+    Threadpool: Als async-Route wuerden sie sonst beim Warten auf eine Sperre
+    den gesamten Server anhalten."""
+    if not re.fullmatch(r"[A-Za-z0-9-]+", device):
+        raise HTTPException(status_code=400, detail="Ungueltige Geraete-ID")
+
+    # Ab Anfragebeginn rechnen: die App bricht nach 40 s ab, Wartezeiten auf
+    # Sperren zaehlen deshalb mit.
+    deadline = datetime.now().timestamp() + wait
+    windows = await _retry_locked(_app_inbox_register, request, device)
+    if windows is None:
+        return Response('{"ok": false}', status_code=401, media_type="application/json")
+
+    if after < 0:
+        last_id = await _retry_locked(_app_inbox_fetch, device, after)
+        return {"ok": True, "messages": [], "last_id": last_id, "work_hours": windows}
+
+    while True:
+        try:
+            messages = await run_in_threadpool(_app_inbox_fetch, device, after)
+        except OperationalError as exc:
+            if not _is_db_locked(exc):
+                raise
+            messages = []  # gesperrt: in der naechsten Runde erneut versuchen
+        if messages:
+            return {"ok": True, "messages": messages, "last_id": messages[-1]["id"], "work_hours": windows}
         if datetime.now().timestamp() >= deadline:
             return {"ok": True, "messages": [], "last_id": after, "work_hours": windows}
         await asyncio.sleep(1.5)

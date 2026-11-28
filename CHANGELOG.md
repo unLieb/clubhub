@@ -6,6 +6,9 @@ Alle nennenswerten Änderungen an ClubHUB, neueste zuerst. Format angelehnt an
 Versions-Bump in `VERSION` und einem eigenen Commit in der Git-Historie
 (`git log` für den vollen Diff).
 
+## [1.67.2] - 2026-11-28
+- Android-App-Abfrage (`/api/app/inbox`): Datenbankzugriffe laufen jetzt im Threadpool und halten beim Warten auf eine Sperre nicht mehr den ganzen Server an. Bei „database is locked" wird bis zu rund 30 Sekunden weiter versucht statt nach 5 Sekunden mit Serverfehler abzubrechen (Fehlerprotokoll 21.–28.11.). Die Ursache der langen Sperre ist damit noch nicht behoben.
+
 ## [1.67.1] - 2026-11-28
 - Mitgelieferte Android-App auf Version 1.7.5 aktualisiert (`app/static/app/`); keine Änderung an der Serverlogik. Die App-Änderung (Foto-Upload) steht in `android/CHANGELOG.md`.
 
