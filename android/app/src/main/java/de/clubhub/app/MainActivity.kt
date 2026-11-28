@@ -30,6 +30,10 @@ import android.widget.TextView
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import android.widget.Toast
+import java.io.IOException
+import java.io.File
+import android.webkit.MimeTypeMap
+import android.provider.OpenableColumns
 
 class MainActivity : Activity() {
     private lateinit var web: WebView
@@ -855,11 +859,66 @@ class MainActivity : Activity() {
             if (uris.isNullOrEmpty() && resultCode == RESULT_OK) {
                 Toast.makeText(this, "Es wurde keine Datei \u00fcbernommen \u2013 bitte erneut ausw\u00e4hlen", Toast.LENGTH_LONG).show()
             }
-            fileCallback?.onReceiveValue(uris)
-            fileCallback = null
+            deliverFiles(uris)
             return
         }
         super.onActivityResult(requestCode, resultCode, data)
+    }
+
+    /**
+     * Gibt die Auswahl an die Seite weiter - vorher in den App-Zwischenspeicher kopiert. Die content://-Verweise
+     * der Android-Fotoauswahl kann der WebView nicht zuverlaessig lesen (NotReadableError, Anfrage kommt nie an);
+     * eine eigene Datei dagegen immer. Scheitert das Kopieren, geht der urspruengliche Verweis weiter.
+     */
+    private fun deliverFiles(uris: Array<Uri>?) {
+        val callback = fileCallback ?: return
+        fileCallback = null
+        if (uris.isNullOrEmpty()) {
+            callback.onReceiveValue(uris)
+            return
+        }
+        Thread {
+            val root = File(cacheDir, "uploads")
+            // Alte Kopien erst nach einem Tag loeschen: ein noch offenes Formular kann sie noch brauchen
+            val limit = System.currentTimeMillis() - 24 * 60 * 60 * 1000L
+            root.listFiles()?.filter { it.lastModified() < limit }?.forEach { it.deleteRecursively() }
+            val notes = ArrayList<String>()
+            val result = Array(uris.size) { i ->
+                try {
+                    val copy = copyToCache(uris[i], File(root, "${System.currentTimeMillis()}-$i"))
+                    notes.add("${copy.name} ${copy.length()} B")
+                    Uri.fromFile(copy)
+                } catch (e: Exception) {
+                    notes.add("Kopie fehlgeschlagen: $e")
+                    uris[i]
+                }
+            }
+            runOnUiThread {
+                reportFile("Dateiauswahl kopiert: ${notes.joinToString()}")
+                callback.onReceiveValue(result)
+            }
+        }.start()
+    }
+
+    /** Kopiert eine ausgewaehlte Datei unter ihrem Namen (mit zum Typ passender Endung) in [dir]. */
+    private fun copyToCache(uri: Uri, dir: File): File {
+        var name: String? = null
+        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) name = c.getString(0)
+        }
+        var safe = (name ?: "foto").replace(Regex("[^A-Za-z0-9._-]"), "_").takeLast(80)
+        // Der WebView leitet den Dateityp aus der Endung ab - der Server nimmt nur image/*
+        val types = MimeTypeMap.getSingleton()
+        val ext = contentResolver.getType(uri)?.let { types.getExtensionFromMimeType(it) }
+        if (ext != null && types.getMimeTypeFromExtension(safe.substringAfterLast('.', "").lowercase()) == null) {
+            safe = "$safe.$ext"
+        }
+        dir.mkdirs()
+        val target = File(dir, safe)
+        val input = contentResolver.openInputStream(uri) ?: throw IOException("Datei nicht lesbar")
+        input.use { source -> target.outputStream().use { source.copyTo(it) } }
+        if (target.length() == 0L) throw IOException("Datei ist leer")
+        return target
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {

@@ -9,6 +9,9 @@ vollständigen Diff). Die Uhrzeiten sind Zeitpunkte der Commits und geben den Ar
 wieder – sie sind keine gemessene Arbeitszeit (Abstimmung, Tests am Handy und Wartezeiten
 sind darin nicht abgebildet).
 
+## [1.7.5] - 2026-11-28
+- **Foto-Upload bei „Neue Meldung":** Gewählte Fotos werden jetzt zuerst in den Zwischenspeicher der App kopiert und von dort an die Seite übergeben. Anlass (Fehlerprotokoll 23.11.): Die Seite konnte den Verweis der Android-Fotoauswahl nicht lesen (`NotReadableError`), die Meldung kam nie an. Kopien werden nach einem Tag gelöscht; der Schritt erscheint als „Dateiauswahl kopiert" im Fehlerprotokoll.
+
 ## [1.7.4] - 2026-11-10
 - **Zoomen mit zwei Fingern (Pinch-Zoom) funktioniert jetzt** – vor allem bei „Originalgröße" von Meldungsfotos: Das Bild erschien bisher in voller Pixelgröße und ließ sich weder verkleinern noch vergrößern, weil der Zoom im WebView der App ausgeschaltet war. Jetzt wird das Bild zuerst auf Bildschirmbreite eingepasst und lässt sich mit zwei Fingern vergrößern und wieder verkleinern (auch auf den übrigen Seiten); „Zurück" führt zur Meldung.
 
