@@ -397,10 +397,21 @@
   </div>
   <ul class="space-y-1.5 text-sm">
     {% for a in upcoming_appointments %}
-    <li class="flex items-center justify-between gap-3">
-      <span class="text-slate-300 truncate min-w-0">{{ a.name }}</span>
+    {% set d = appointment_days.get(a.id, 99) %}
+    {% if loop.first %}
+    <li class="flex items-center justify-between gap-3 rounded-lg border-l-4 px-3 py-2.5 mb-1 {{ 'border-accent bg-accent/10' if d == 0 else ('border-amber-400 bg-amber-400/10' if d == 1 else 'border-slate-500 bg-slate-500/10') }}">
+      <span class="text-slate-100 font-display font-semibold text-base truncate min-w-0">{{ a.name }}</span>
+      <span class="flex items-center gap-2 shrink-0">
+        <span class="text-xs font-medium rounded-full px-2.5 py-0.5 whitespace-nowrap {{ 'bg-accent text-slate-900' if d == 0 else ('border border-amber-400 text-amber-300' if d == 1 else 'border border-slate-500 text-slate-300') }}">{{ 'Heute' if d == 0 else ('Morgen' if d == 1 else 'in ' ~ d ~ ' Tagen') }}</span>
+        <span class="text-slate-400 text-xs whitespace-nowrap">{{ (a.date|localtime).strftime("%d.%m.%Y") }}</span>
+      </span>
+    </li>
+    {% else %}
+    <li class="flex items-center justify-between gap-3 px-3">
+      <span class="text-slate-400 truncate min-w-0">{{ a.name }}</span>
       <span class="text-slate-500 text-xs whitespace-nowrap shrink-0">{{ (a.date|localtime).strftime("%d.%m.%Y") }}</span>
     </li>
+    {% endif %}
     {% endfor %}
   </ul>
 </div>
@@ -417,10 +428,21 @@
   </div>
   <ul class="space-y-1.5 text-sm">
     {% for a in future_appointments %}
-    <li class="flex items-center justify-between gap-3">
-      <span class="text-slate-300 truncate min-w-0">{{ a.name }}</span>
+    {% set d = appointment_days.get(a.id, 99) %}
+    {% if loop.first %}
+    <li class="flex items-center justify-between gap-3 rounded-lg border-l-4 px-3 py-2 mb-1 {{ 'border-amber-400 bg-amber-400/10' if d == 1 else 'border-slate-500 bg-slate-500/10' }}">
+      <span class="text-slate-100 font-display font-semibold truncate min-w-0">{{ a.name }}</span>
+      <span class="flex items-center gap-2 shrink-0">
+        <span class="text-xs font-medium rounded-full px-2 py-0.5 whitespace-nowrap {{ 'border border-amber-400 text-amber-300' if d == 1 else 'border border-slate-500 text-slate-300' }}">{{ 'Morgen' if d == 1 else 'in ' ~ d ~ ' Tagen' }}</span>
+        <span class="text-slate-400 text-xs whitespace-nowrap">{{ (a.date|localtime).strftime("%d.%m.") }}</span>
+      </span>
+    </li>
+    {% else %}
+    <li class="flex items-center justify-between gap-3 px-3">
+      <span class="text-slate-400 truncate min-w-0">{{ a.name }}</span>
       <span class="text-slate-500 text-xs whitespace-nowrap shrink-0">{{ (a.date|localtime).strftime("%d.%m.%Y") }}</span>
     </li>
+    {% endif %}
     {% endfor %}
   </ul>
 </div>

@@ -1541,6 +1541,12 @@ def dashboard(request: Request, db: Session = Depends(get_db)):
         a for a in all_upcoming_appointments if _aware(a.date).astimezone(APP_TIMEZONE).date() != now_local_date
     ][:5]
 
+    # Tage bis zum Termin (0 = heute) fuer die Hervorhebung des naechsten Termins.
+    appointment_days = {
+        a.id: (_aware(a.date).astimezone(APP_TIMEZONE).date() - now_local_date).days
+        for a in all_upcoming_appointments
+    }
+
     on_vacation_now = [
         v for v in db.query(models.Vacation).all()
         if _aware(v.start_date).astimezone(APP_TIMEZONE).date() <= now_local_date
@@ -1593,6 +1599,7 @@ def dashboard(request: Request, db: Session = Depends(get_db)):
         "upcoming_appointments": upcoming_appointments,
         "todays_appointments": todays_appointments,
         "future_appointments": future_appointments,
+        "appointment_days": appointment_days,
         "on_vacation_now": on_vacation_now,
         "greeting": greeting_for_now(now),
         "pending_tasks_count": due_soon_count + overdue_count,

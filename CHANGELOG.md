@@ -6,6 +6,9 @@ Alle nennenswerten Änderungen an ClubHUB, neueste zuerst. Format angelehnt an
 Versions-Bump in `VERSION` und einem eigenen Commit in der Git-Historie
 (`git log` für den vollen Diff).
 
+## [1.68.0] - 2026-12-02
+- Dashboard: Der nächste Termin in „Nächste Termine“ (und „Termine (Vorschau)“ am Handy) ist jetzt hervorgehoben – Akzent-Rand, größerer Name und Badge „Heute“ / „Morgen“ / „in X Tagen“; weitere Termine bleiben dezent grau.
+
 ## [1.67.2] - 2026-11-28
 - Android-App-Abfrage (`/api/app/inbox`): Datenbankzugriffe laufen jetzt im Threadpool und halten beim Warten auf eine Sperre nicht mehr den ganzen Server an. Bei „database is locked" wird bis zu rund 30 Sekunden weiter versucht statt nach 5 Sekunden mit Serverfehler abzubrechen (Fehlerprotokoll 21.–28.11.). Die Ursache der langen Sperre ist damit noch nicht behoben.
 
