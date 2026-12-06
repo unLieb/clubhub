@@ -28,11 +28,33 @@
   <button class="px-3 py-2 rounded-md bg-go/90 hover:bg-go text-oncolor text-sm font-medium sm:hidden">Suchen</button>
 </form>
 
+{% set ncols = 6 if (user and user.is_admin) else 5 %}
+{% if user and user.is_admin %}
+<!-- Aktionsleiste fuer die Mehrfachauswahl (nur Admin) - erscheint, sobald
+     mindestens eine Zeile angehakt ist. -->
+<div id="hist-bulk-bar" class="hidden sticky top-2 z-30 mb-3 rounded-xl border border-go/40 bg-panel shadow-lg px-4 py-3 flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
+  <span class="text-sm font-medium"><span id="hist-bulk-count">0</span> ausgewählt</span>
+  <form id="hist-bulk-form" method="post" action="/history/bulk-reassign" class="flex flex-1 flex-col sm:flex-row sm:items-center gap-2">
+    <input type="hidden" name="return_to" value="{{ request.url.path }}{% if request.url.query %}?{{ request.url.query }}{% endif %}">
+    <div id="hist-bulk-ids"></div>
+    <select name="user_id" required class="rounded-md bg-ink border border-line px-3 py-2 text-sm sm:max-w-xs">
+      <option value="">Zuweisen an …</option>
+      {% for hu in history_users %}<option value="{{ hu.id }}">{{ hu.name }}</option>{% endfor %}
+    </select>
+    <button type="submit" id="hist-bulk-submit" class="px-3 py-2 rounded-md bg-go/90 hover:bg-go text-oncolor text-sm font-medium">Zuweisen</button>
+    <button type="button" id="hist-bulk-clear" class="px-3 py-2 rounded-md text-sm text-slate-400 hover:bg-panel2 hover:text-slate-100 sm:ml-auto">Auswahl aufheben</button>
+  </form>
+</div>
+{% endif %}
+
 <div class="rounded-xl border border-line bg-panel overflow-hidden">
   <div class="overflow-x-auto">
     <table class="w-full text-sm">
       <thead class="bg-ink/60 text-slate-400 text-xs uppercase tracking-wide">
         <tr>
+          {% if user and user.is_admin %}
+          <th class="px-4 py-2.5 w-8"><input type="checkbox" id="hist-select-all" class="accent-emerald-500 w-4 h-4 align-middle" aria-label="Alle Einträge dieser Seite auswählen" title="Alle auf dieser Seite auswählen"></th>
+          {% endif %}
           <th class="text-left px-4 py-2.5">Datum</th>
           <th class="text-left px-4 py-2.5">Bereich</th>
           <th class="text-left px-4 py-2.5">Aufgabe</th>
@@ -44,6 +66,9 @@
         {% for c in completions %}
         {% set ts_local = c.timestamp|localtime %}
         <tr id="hist-row-{{ c.id }}">
+          {% if user and user.is_admin %}
+          <td class="px-4 py-2.5 w-8"><input type="checkbox" class="hist-select accent-emerald-500 w-4 h-4 align-middle" value="{{ c.id }}" aria-label="Eintrag auswählen"></td>
+          {% endif %}
           <td class="px-4 py-2.5 whitespace-nowrap {% if ts_local.weekday() >= 5 %}text-slate-500{% else %}text-slate-300{% endif %}">
             {% if user and user.is_admin %}
             <div class="hist-date-view flex items-center gap-1.5">
@@ -97,7 +122,7 @@
           {% endif %}
         </tr>
         {% else %}
-        <tr id="hist-empty-row"><td colspan="5" class="px-4 py-6 text-center text-slate-500 italic">Keine Einträge gefunden.</td></tr>
+        <tr id="hist-empty-row"><td colspan="{{ ncols }}" class="px-4 py-6 text-center text-slate-500 italic">Keine Einträge gefunden.</td></tr>
         {% endfor %}
       </tbody>
     </table>
@@ -176,7 +201,7 @@
         if (!tbody.querySelector('tr')) {
           var emptyRow = document.createElement('tr');
           emptyRow.id = 'hist-empty-row';
-          emptyRow.innerHTML = '<td colspan="5" class="px-4 py-6 text-center text-slate-500 italic">Keine Einträge mehr auf dieser Seite.</td>';
+          emptyRow.innerHTML = '<td colspan="{{ ncols }}" class="px-4 py-6 text-center text-slate-500 italic">Keine Einträge mehr auf dieser Seite.</td>';
           tbody.appendChild(emptyRow);
         }
       }, 260);
@@ -269,6 +294,106 @@
         setTimeout(function () { row.classList.remove('bg-go/10'); }, 500);
       }
     });
+
+    // Mehrfachauswahl (Admin): Zeilen anhaken, dann alle auf einmal einer
+    // Person zuweisen. Ein fetch-POST an /history/bulk-reassign, danach
+    // werden Dropdown + Gruppen-Badges der betroffenen Zeilen clientseitig
+    // nachgezogen (wie beim Einzel-Umtragen) - kein Reload, Seite/Filter/
+    // Scroll-Position bleiben erhalten.
+    var bulkBar = document.getElementById('hist-bulk-bar');
+    if (bulkBar) {
+      var selectAll = document.getElementById('hist-select-all');
+      var bulkCount = document.getElementById('hist-bulk-count');
+      var bulkForm = document.getElementById('hist-bulk-form');
+      var bulkIds = document.getElementById('hist-bulk-ids');
+      var bulkSubmit = document.getElementById('hist-bulk-submit');
+      var lastChecked = null;
+
+      function boxes() { return Array.prototype.slice.call(tbody.querySelectorAll('.hist-select')); }
+      function checkedBoxes() { return boxes().filter(function (b) { return b.checked; }); }
+
+      function refreshBulk() {
+        var all = boxes(), n = checkedBoxes().length;
+        bulkCount.textContent = n;
+        bulkBar.classList.toggle('hidden', n === 0);
+        bulkBar.classList.toggle('flex', n > 0);
+        selectAll.checked = all.length > 0 && n === all.length;
+        selectAll.indeterminate = n > 0 && n < all.length;
+        all.forEach(function (b) {
+          var tr = b.closest('tr');
+          if (tr) tr.classList.toggle('bg-go/5', b.checked);
+        });
+      }
+
+      selectAll.addEventListener('change', function () {
+        boxes().forEach(function (b) { b.checked = selectAll.checked; });
+        refreshBulk();
+      });
+
+      // Shift-Klick waehlt den ganzen Bereich zwischen zwei Zeilen aus -
+      // bei vielen Eintraegen am Stueck deutlich schneller als einzeln.
+      tbody.addEventListener('click', function (e) {
+        var box = e.target.closest('.hist-select');
+        if (!box) return;
+        if (e.shiftKey && lastChecked && lastChecked !== box) {
+          var all = boxes();
+          var a = all.indexOf(lastChecked), b = all.indexOf(box);
+          var from = Math.min(a, b), to = Math.max(a, b);
+          for (var i = from; i <= to; i++) all[i].checked = box.checked;
+        }
+        lastChecked = box;
+        refreshBulk();
+      });
+
+      document.getElementById('hist-bulk-clear').addEventListener('click', function () {
+        boxes().forEach(function (b) { b.checked = false; });
+        refreshBulk();
+      });
+
+      bulkForm.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var selected = checkedBoxes();
+        var select = bulkForm.querySelector('select[name="user_id"]');
+        if (!selected.length || !select.value) return;
+        bulkIds.innerHTML = '';
+        selected.forEach(function (b) {
+          var inp = document.createElement('input');
+          inp.type = 'hidden'; inp.name = 'ids'; inp.value = b.value;
+          bulkIds.appendChild(inp);
+        });
+        bulkSubmit.disabled = true;
+        fetch(bulkForm.action, {
+          method: 'POST',
+          body: new FormData(bulkForm),
+          headers: { 'X-Requested-With': 'fetch' },
+        })
+          .then(function (resp) {
+            if (!resp.ok) throw new Error('http ' + resp.status);
+            return resp.json();
+          })
+          .then(function (data) {
+            selected.forEach(function (b) {
+              var row = b.closest('tr');
+              var sel = row.querySelector('select[name="user_id"]');
+              if (sel) {
+                sel.value = String(data.user_id);
+                var opt = sel.options[sel.selectedIndex];
+                var badges = row.querySelector('[id^="hist-badges-"]');
+                if (badges && opt) badges.innerHTML = opt.dataset.badges || '';
+              }
+              b.checked = false;
+              row.classList.add('bg-go/10');
+              setTimeout(function () { row.classList.remove('bg-go/10'); }, 700);
+            });
+            select.value = '';
+            refreshBulk();
+          })
+          .catch(function () {
+            showErrorToast('Zuweisen fehlgeschlagen - bitte erneut versuchen.');
+          })
+          .then(function () { bulkSubmit.disabled = false; });
+      });
+    }
   })();
 </script>
 

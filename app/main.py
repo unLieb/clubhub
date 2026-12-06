@@ -6090,6 +6090,50 @@ def delete_completion(
     return RedirectResponse(target, status_code=302)
 
 
+@app.post("/history/bulk-reassign")
+def bulk_reassign_completions(
+    request: Request, ids: list[int] = Form(...), user_id: int = Form(...),
+    return_to: str = Form("/history"), db: Session = Depends(get_db),
+):
+    """Mehrfachauswahl in der Historie: viele Erledigungen auf einmal einer
+    anderen Person zuweisen (z.B. Arbeit von Kollegen, die die App noch nicht
+    nutzen, soll nicht unter dem eigenen Namen stehen). Wie reassign_completion
+    admin-only; ein einziger Audit-Eintrag fuer den ganzen Stapel statt eines
+    Eintrags pro Zeile."""
+    admin = require_admin(request, db)
+    is_fetch = request.headers.get("X-Requested-With") == "fetch"
+    target_user = db.query(models.User).filter(models.User.id == user_id).first()
+    if not target_user:
+        if is_fetch:
+            raise HTTPException(status_code=404, detail="Nutzer nicht gefunden")
+        return RedirectResponse("/history", status_code=302)
+    completions = (
+        db.query(models.Completion).filter(models.Completion.id.in_(set(ids))).all()
+    )
+    changed = [c for c in completions if c.user_id != target_user.id]
+    if changed:
+        from collections import Counter
+        old_names = Counter(c.user.name if c.user else "unbekannt" for c in changed)
+        von = ", ".join(f"„{name}“ ({n})" for name, n in old_names.most_common())
+        for c in changed:
+            c.user_id = target_user.id
+        log_audit(
+            db, admin, "UPDATE", "Historie",
+            f"{len(changed)} Erledigung{'en' if len(changed) != 1 else ''} von {von} "
+            f"auf „{target_user.name}“ übertragen.",
+        )
+        db.commit()
+        _bump_live_version()
+    if is_fetch:
+        return {
+            "ok": True, "count": len(changed),
+            "ids": [c.id for c in completions],
+            "user_id": target_user.id, "user_name": target_user.name,
+        }
+    target = return_to if return_to.startswith("/") and not return_to.startswith("//") else "/history"
+    return RedirectResponse(target, status_code=302)
+
+
 @app.post("/history/{completion_id}/reassign")
 def reassign_completion(
     completion_id: int, request: Request, user_id: int = Form(...),

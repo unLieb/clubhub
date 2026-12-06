@@ -6,6 +6,9 @@ Alle nennenswerten Änderungen an ClubHUB, neueste zuerst. Format angelehnt an
 Versions-Bump in `VERSION` und einem eigenen Commit in der Git-Historie
 (`git log` für den vollen Diff).
 
+## [1.69.0] - 2026-12-06
+- Historie: Mehrfachauswahl für Admins. Einträge lassen sich einzeln, per Shift-Klick als Bereich oder über das Kopf-Kästchen (ganze Seite) auswählen und dann in einem Schritt einer anderen Person zuweisen (z. B. Arbeit von Kollegen, die die App noch nicht nutzen). Ein gemeinsamer Audit-Eintrag pro Zuweisung; Seite, Filter und Scroll-Position bleiben erhalten.
+
 ## [1.68.0] - 2026-12-02
 - Dashboard: Der nächste Termin in „Nächste Termine“ (und „Termine (Vorschau)“ am Handy) ist jetzt hervorgehoben – Akzent-Rand, größerer Name und Badge „Heute“ / „Morgen“ / „in X Tagen“; weitere Termine bleiben dezent grau.
 
