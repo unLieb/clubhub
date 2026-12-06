@@ -568,7 +568,7 @@
       <ul class="divide-y divide-line text-sm">
         {% for r in recent_reports[:3] %}
         <li>
-          <a href="/reports" class="block py-2 hover:text-slate-100">
+          <a href="/reports/{{ r.id }}" class="block py-2 hover:text-slate-100">
             <div class="flex items-center justify-between gap-2">
               <span class="truncate text-slate-300 flex-1 min-w-0">{{ report_title_parts(r)[0] }}</span>
               {% if r.priority %}{{ rb.priority_badge(r.priority) }}{% endif %}
