@@ -6,6 +6,9 @@ Alle nennenswerten Änderungen an ClubHUB, neueste zuerst. Format angelehnt an
 Versions-Bump in `VERSION` und einem eigenen Commit in der Git-Historie
 (`git log` für den vollen Diff).
 
+## [1.69.2] - 2026-12-07
+- Fix: Der Text „Feedback / Bug melden“ erschien schon, wenn der Mauszeiger neben dem runden Button war. Jetzt reagiert nur noch der Button selbst; der unsichtbare Bereich daneben verdeckt auch keine Klicks mehr.
+
 ## [1.69.1] - 2026-12-06
 - Dashboard: Die einzelnen Meldungen in der Vorschau „Meldungen“ führen jetzt direkt zur jeweiligen Meldung statt zur Meldungsliste. „Alle anzeigen“ und die Zähler (Offen / In Bearbeitung / Erledigt) öffnen weiterhin die Liste.
 
