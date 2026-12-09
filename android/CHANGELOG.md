@@ -9,6 +9,9 @@ vollständigen Diff). Die Uhrzeiten sind Zeitpunkte der Commits und geben den Ar
 wieder – sie sind keine gemessene Arbeitszeit (Abstimmung, Tests am Handy und Wartezeiten
 sind darin nicht abgebildet).
 
+## [1.8.1] - 2026-12-09
+- **Selbst-Update ohne Rückfrage:** Der eingebaute Updater beantragte die stille Installation schon, aber die dafür nötige Berechtigung (`UPDATE_PACKAGES_WITHOUT_USER_ACTION`) fehlte im Manifest, sodass Android den Antrag ignorierte und bei jedem Update nachfragte. Sie ist jetzt deklariert; zusätzlich wird die App ab Android 14 „Update-Besitzer" (`setRequestUpdateOwnership`). Das Update 1.8.0 → 1.8.1 fragt noch einmal (der alte Updater kann es noch nicht), danach laufen Updates über „Mehr → Update" ohne Bestätigung des Installers. Nicht beeinflussbar: die Play-Protect-Frage „App scannen?" kommt von Google, nicht von der App (siehe Hinweis unten in der Antwort / Android-Einstellungen).
+
 ## [1.8.0] - 2026-12-09
 - **Interne Adresse als Rückfall** (Anlass: Probleme mit der externen Erreichbarkeit des Servers auf Arbeit): Jeder Server kann in „Server verwalten" zusätzlich eine **interne Adresse** haben (optional, z. B. `http://192.168.1.20:8055`; ohne Schema wird `http://` ergänzt).
   - Beim Öffnen eines Servers mit interner Adresse prüft die App kurz (höchstens ca. 3,5 s, beide Adressen gleichzeitig), welche erreichbar ist. Die externe hat Vorrang; nur wenn sie nicht antwortet, wird die interne genutzt (Hinweis „extern nicht erreichbar – interne Adresse").

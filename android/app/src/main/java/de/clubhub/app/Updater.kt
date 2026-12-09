@@ -87,6 +87,10 @@ object Updater {
             // Ab Android 12 ohne extra Rueckfrage, wenn die App selbst Installer der Vorversion ist
             params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
         }
+        if (Build.VERSION.SDK_INT >= 34) {
+            // Ab Android 14: diese App wird "Update-Besitzer" - ihre Updates brauchen dann keine Rueckfrage mehr
+            runCatching { params.setRequestUpdateOwnership(true) }
+        }
         val id = installer.createSession(params)
         installer.openSession(id).use { session ->
             file.inputStream().use { input ->
