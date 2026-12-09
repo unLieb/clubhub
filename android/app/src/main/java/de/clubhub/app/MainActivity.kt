@@ -45,8 +45,7 @@ class MainActivity : Activity() {
     private fun serverForUrl(url: String): Server? {
         val u = Uri.parse(url)
         return ServerStore.load(this).firstOrNull {
-            val b = Uri.parse(it.url)
-            b.host != null && b.host.equals(u.host, ignoreCase = true) && (b.port == u.port || u.port == -1 || b.port == -1)
+            ServerPath.owns(it, u)
         }
     }
 
@@ -64,7 +63,7 @@ class MainActivity : Activity() {
     private val loadTimeout = Runnable {
         if (loadFailed || web.progress >= 100) return@Runnable
         val server = ServerStore.current(this) ?: return@Runnable
-        showLoadProblem("${server.name} antwortet nicht", "Der Server hat nicht innerhalb von 15 Sekunden geantwortet.")
+        problemOrInternal(server, "${server.name} antwortet nicht", "Der Server hat nicht innerhalb von 15 Sekunden geantwortet.")
         ErrorReporter.report(this, server, "verbindung", "/", "GET", null, "Zeitüberschreitung: Server antwortet nicht (15 s)")
     }
 
@@ -131,7 +130,9 @@ class MainActivity : Activity() {
     /** Cookie "clubhub_app=<Version>" fuer alle Server: der Server erkennt die App daran (der User-Agent geht beim Service-Worker verloren). */
     private fun markAppCookie() {
         ServerStore.load(this).forEach { sv ->
-            CookieManager.getInstance().setCookie(sv.url, "clubhub_app=${BuildConfig.VERSION_NAME}; Max-Age=31536000; Path=/; SameSite=Lax")
+            listOf(sv.url, sv.internalUrl).filter { it.isNotEmpty() }.forEach { u ->
+                CookieManager.getInstance().setCookie(u, "clubhub_app=${BuildConfig.VERSION_NAME}; Max-Age=31536000; Path=/; SameSite=Lax")
+            }
         }
         CookieManager.getInstance().flush()
     }
@@ -176,9 +177,8 @@ class MainActivity : Activity() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val url = request.url
                 val server = ServerStore.current(this@MainActivity)
-                val base = server?.let { Uri.parse(it.url) }
-                // Eigener Server bleibt in der App, alles andere (tel:, mailto:, fremde Seiten) extern
-                if (base != null && url.host == base.host && url.port == base.port) return false
+                // Eigener Server (extern oder intern) bleibt in der App, alles andere (tel:, mailto:, fremde Seiten) extern
+                if (server != null && ServerPath.owns(server, url)) return false
                 return try {
                     startActivity(Intent(Intent.ACTION_VIEW, url))
                     true
@@ -244,7 +244,10 @@ class MainActivity : Activity() {
                     loadFailed = true
                     uiHandler.removeCallbacks(loadTimeout)
                     val name = ServerStore.current(this@MainActivity)?.name ?: "Der Server"
-                    showLoadProblem("$name ist nicht erreichbar", friendlyError(error.errorCode, error.description.toString()))
+                    val srv = ServerStore.current(this@MainActivity)
+                    val msg = friendlyError(error.errorCode, error.description.toString())
+                    if (srv != null) problemOrInternal(srv, "$name ist nicht erreichbar", msg, request.url)
+                    else showLoadProblem("$name ist nicht erreichbar", msg)
                 }
             }
         }
@@ -321,15 +324,10 @@ class MainActivity : Activity() {
         }
         val data = intent.data
         if (intent.action == Intent.ACTION_VIEW && data != null) {
-            val match = servers.firstOrNull {
-                val b = Uri.parse(it.url)
-                b.host == data.host && b.port == data.port
-            }
+            val match = servers.firstOrNull { ServerPath.owns(it, data) }
             if (match != null) {
                 ServerStore.setCurrent(this, match.id)
-                loadedServerId = match.id
-                web.loadUrl(data.toString())
-                startLoadGuard()
+                loadServer(match, (data.encodedPath ?: "/") + (data.encodedQuery?.let { "?$it" } ?: ""))
             } else {
                 Toast.makeText(this, "Dieser Server ist in der App nicht hinterlegt", Toast.LENGTH_LONG).show()
                 if (loadedServerId == null && !restored) loadCurrent()
@@ -347,9 +345,60 @@ class MainActivity : Activity() {
         val server = ServerStore.current(this) ?: return
         errorView.visibility = View.GONE
         loadFailed = false
+        loadServer(server)
+    }
+
+    private var loadToken = 0
+
+    /**
+     * Laedt eine Seite des Servers. Ist eine interne Adresse hinterlegt, wird vorher kurz (max. ca. 3,5 s) geprueft, welche
+     * erreichbar ist: extern hat Vorrang, intern nur auf Arbeit/bei unbekanntem Standort (siehe ServerPath).
+     */
+    private fun loadServer(server: Server, path: String = "/") {
+        errorView.visibility = View.GONE
+        loadFailed = false
         loadedServerId = server.id
-        web.loadUrl(server.url)
-        startLoadGuard()
+        if (server.internalUrl.isEmpty()) {
+            ServerPath.set(server, server.url)
+            web.loadUrl(server.url + path)
+            startLoadGuard()
+            return
+        }
+        val token = ++loadToken
+        Thread {
+            val base = ServerPath.resolve(this, server)
+            runOnUiThread {
+                if (token != loadToken || isFinishing || isDestroyed) return@runOnUiThread
+                ServerPath.set(server, base)
+                if (base != server.url) Toast.makeText(this, "${server.name}: extern nicht erreichbar \u2013 interne Adresse", Toast.LENGTH_LONG).show()
+                web.loadUrl(base + path)
+                startLoadGuard()
+            }
+        }.start()
+    }
+
+    /** Fehler beim Laden: erst die interne Adresse versuchen (falls hinterlegt und erlaubt), sonst die Fehleransicht. */
+    private fun problemOrInternal(server: Server, title: String, detail: String, failed: Uri? = null) {
+        if (server.internalUrl.isEmpty() || ServerPath.isInternal(server)) {
+            showLoadProblem(title, detail)
+            return
+        }
+        val path = (failed?.encodedPath ?: "/") + (failed?.encodedQuery?.let { "?$it" } ?: "")
+        Thread {
+            val ok = ServerPath.tryInternal(this, server)
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (ok) {
+                    loadFailed = false
+                    errorView.visibility = View.GONE
+                    Toast.makeText(this, "${server.name}: extern nicht erreichbar \u2013 interne Adresse", Toast.LENGTH_LONG).show()
+                    web.loadUrl(ServerPath.base(server) + path)
+                    startLoadGuard()
+                } else {
+                    showLoadProblem(title, detail)
+                }
+            }
+        }.start()
     }
 
     private fun askNotificationPermission() {
@@ -534,8 +583,7 @@ class MainActivity : Activity() {
             errorView.visibility = View.GONE
             loadFailed = false
             val cur = ServerStore.current(this)
-            if (cur != null) web.loadUrl(cur.url) else web.reload()
-            startLoadGuard()
+            if (cur != null) loadServer(cur) else { web.reload(); startLoadGuard() }
         }, lp())
         val cur = ServerStore.current(this)
         val offlineServer = cur?.takeIf { Snapshot.load(this, it.id) != null }

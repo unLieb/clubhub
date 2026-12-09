@@ -6,6 +6,9 @@ Alle nennenswerten Änderungen an ClubHUB, neueste zuerst. Format angelehnt an
 Versions-Bump in `VERSION` und einem eigenen Commit in der Git-Historie
 (`git log` für den vollen Diff).
 
+## [1.69.3] - 2026-12-09
+- Mitgelieferte Android-App auf Version 1.8.0 aktualisiert (`app/static/app/`); keine Änderung an der Serverlogik. Die App-Änderung (interne Adresse als Rückfall) steht in `android/CHANGELOG.md`.
+
 ## [1.69.2] - 2026-12-07
 - Fix: Der Text „Feedback / Bug melden“ erschien schon, wenn der Mauszeiger neben dem runden Button war. Jetzt reagiert nur noch der Button selbst; der unsichtbare Bereich daneben verdeckt auch keine Klicks mehr.
 

@@ -185,6 +185,29 @@ object Places {
 
     fun atWork(ctx: Context, loc: Location) = whereIs(ctx, loc) == Where.WORK
 
+    /** Schnell (ohne neue Messung): zuletzt bekannte genaue Position (bis 2 Std.) oder gespeicherte (bis 6 Std.). */
+    @Suppress("DEPRECATION", "MissingPermission")
+    fun quickLocation(ctx: Context): Location? {
+        if (hasForegroundPermission(ctx)) {
+            val lm = ctx.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+            listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER, LocationManager.PASSIVE_PROVIDER)
+                .mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }
+                .filter { usable(it) && ageMs(it) < 2 * 3600_000L }
+                .minByOrNull { it.accuracy }?.let { return it }
+        }
+        return lastFix(ctx, 6 * 3600_000L)
+    }
+
+    /**
+     * Darf die interne Adresse (Firmennetz) als Rueckfall genutzt werden? Ohne gesetzten Arbeitsort oder bei unbekanntem
+     * Standort: ja (ein Versuch schadet nicht). Ist der Standort bekannt und nicht auf Arbeit: nein.
+     */
+    fun allowInternalFallback(ctx: Context): Boolean {
+        if (get(ctx, WORK) == null) return true
+        val loc = quickLocation(ctx) ?: return true
+        return whereIs(ctx, loc) == Where.WORK
+    }
+
     enum class Decision { SHOW, HOLD, DROP }
 
     /**

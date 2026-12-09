@@ -116,7 +116,7 @@ class ServersActivity : Activity() {
             }
             col.addView(nameRow)
             col.addView(TextView(ctx).apply {
-                text = s.url.substringAfter("://")
+                text = s.url.substringAfter("://") + (if (s.internalUrl.isNotEmpty()) "  \u00b7  intern: " + s.internalUrl.substringAfter("://") else "")
                 textSize = 13f
                 setTextColor(Ui.color(ctx, Ui.onSurfaceVariant))
                 maxLines = 1
@@ -159,7 +159,13 @@ class ServersActivity : Activity() {
             InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
         )
         box.addView(nameLayout, Ui.margins(box, b = 12))
-        box.addView(urlLayout, Ui.margins(box))
+        box.addView(urlLayout, Ui.margins(box, b = 12))
+        val (intLayout, intIn) = Ui.input(
+            this, "Interne Adresse (optional, nur im Firmennetz)", existing?.internalUrl ?: "",
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+        )
+        intLayout.helperText = "z.B. http://192.168.1.20:8055 \u2013 wird auf Arbeit genutzt, wenn die externe nicht erreichbar ist"
+        box.addView(intLayout, Ui.margins(box))
 
         val b = MaterialAlertDialogBuilder(this)
             .setTitle(if (existing == null) "Server hinzufügen" else "Server bearbeiten")
@@ -188,7 +194,12 @@ class ServersActivity : Activity() {
                     urlLayout.error = "Bitte eine gültige Adresse eingeben"
                     return@setOnClickListener
                 }
-                ServerStore.upsert(this, existing?.id, name, url)
+                val internal = ServerStore.normalizeInternalUrl(intIn.text.toString())
+                if (internal.isNotEmpty() && !android.util.Patterns.WEB_URL.matcher(internal).matches()) {
+                    intLayout.error = "Bitte eine g\u00fcltige interne Adresse eingeben (oder leer lassen)"
+                    return@setOnClickListener
+                }
+                ServerStore.upsert(this, existing?.id, name, url, internal)
                 dialog.dismiss()
                 refresh()
             }

@@ -33,10 +33,11 @@ object Snapshot {
     fun refresh(ctx: Context, server: Server, force: Boolean = false) {
         val last = file(ctx, server.id).let { if (it.exists()) it.lastModified() else 0L }
         if (!force && System.currentTimeMillis() - last < MIN_INTERVAL_MS) return
-        val cookie = CookieManager.getInstance().getCookie(server.url)
+        val base = ServerPath.base(server)
+        val cookie = CookieManager.getInstance().getCookie(base)
         if (cookie.isNullOrEmpty()) return
         try {
-            val conn = URL("${server.url}/api/app/snapshot").openConnection() as HttpURLConnection
+            val conn = URL("$base/api/app/snapshot").openConnection() as HttpURLConnection
             conn.connectTimeout = 10_000
             conn.readTimeout = 20_000
             conn.setRequestProperty("Cookie", cookie)

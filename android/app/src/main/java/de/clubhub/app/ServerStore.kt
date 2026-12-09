@@ -5,7 +5,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 
-data class Server(val id: String, val name: String, val url: String)
+data class Server(val id: String, val name: String, val url: String, val internalUrl: String = "")
 
 /** Speichert die vom Nutzer hinterlegten Server (JSON in SharedPreferences). */
 object ServerStore {
@@ -21,7 +21,7 @@ object ServerStore {
             val arr = JSONArray(raw)
             (0 until arr.length()).map {
                 val o = arr.getJSONObject(it)
-                Server(o.getString("id"), o.getString("name"), o.getString("url"))
+                Server(o.getString("id"), o.getString("name"), o.getString("url"), o.optString("internal", ""))
             }
         } catch (e: Exception) {
             emptyList()
@@ -31,7 +31,7 @@ object ServerStore {
     private fun save(ctx: Context, list: List<Server>) {
         val arr = JSONArray()
         list.forEach {
-            arr.put(JSONObject().put("id", it.id).put("name", it.name).put("url", it.url))
+            arr.put(JSONObject().put("id", it.id).put("name", it.name).put("url", it.url).put("internal", it.internalUrl))
         }
         prefs(ctx).edit().putString(KEY_SERVERS, arr.toString()).apply()
     }
@@ -47,15 +47,15 @@ object ServerStore {
     }
 
     /** id == null legt einen neuen Server an; der erste angelegte wird automatisch ausgewaehlt. */
-    fun upsert(ctx: Context, id: String?, name: String, url: String) {
+    fun upsert(ctx: Context, id: String?, name: String, url: String, internalUrl: String = "") {
         val list = load(ctx).toMutableList()
         if (id == null) {
-            val s = Server(UUID.randomUUID().toString(), name, url)
+            val s = Server(UUID.randomUUID().toString(), name, url, internalUrl)
             list.add(s)
             if (list.size == 1) setCurrent(ctx, s.id)
         } else {
             val i = list.indexOfFirst { it.id == id }
-            if (i >= 0) list[i] = Server(id, name, url)
+            if (i >= 0) list[i] = Server(id, name, url, internalUrl)
         }
         save(ctx, list)
     }
@@ -92,6 +92,14 @@ object ServerStore {
 
     fun setLastInboxId(ctx: Context, serverId: String, id: Int) {
         prefs(ctx).edit().putInt("inbox_$serverId", id).apply()
+    }
+
+    /** Interne Adresse: ohne Schema wird "http://" ergaenzt (im Firmennetz meist ohne Zertifikat); leer = keine. */
+    fun normalizeInternalUrl(input: String): String {
+        var u = input.trim()
+        if (u.isEmpty()) return ""
+        if (!u.contains("://")) u = "http://$u"
+        return u.trimEnd('/')
     }
 
     /** Ergaenzt fehlendes Schema (https) und entfernt abschliessende Schraegstriche. */

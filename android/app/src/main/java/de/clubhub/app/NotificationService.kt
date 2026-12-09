@@ -112,12 +112,14 @@ class NotificationService : Service() {
         var backoff = 10_000L
         while (alive(gen)) {
             try {
-                val cookie = CookieManager.getInstance().getCookie(server.url)
+                val base = ServerPath.base(server)
+                val cookie = CookieManager.getInstance().getCookie(base)
                 if (cookie.isNullOrEmpty()) { // noch nicht angemeldet
+                    if (ServerPath.isInternal(server)) ServerPath.toggle(this, server) // intern nie angemeldet: zurueck auf extern
                     sleep(gen, 60_000)
                     continue
                 }
-                val conn = URL("${server.url}/api/app/inbox?device=$device&after=$after&wait=25")
+                val conn = URL("$base/api/app/inbox?device=$device&after=$after&wait=25")
                     .openConnection() as HttpURLConnection
                 conn.connectTimeout = 15_000
                 conn.readTimeout = 40_000
@@ -135,7 +137,7 @@ class NotificationService : Service() {
                 }
                 // Der Server verlaengert die Sitzung bei jeder Antwort (Set-Cookie) - ins WebView
                 // uebernehmen, damit man auch ohne App-Nutzung angemeldet bleibt.
-                conn.headerFields["Set-Cookie"]?.forEach { CookieManager.getInstance().setCookie(server.url, it) }
+                conn.headerFields["Set-Cookie"]?.forEach { CookieManager.getInstance().setCookie(base, it) }
                 val body = conn.inputStream.bufferedReader().use { it.readText() }
                 conn.disconnect()
                 val json = JSONObject(body)
@@ -154,7 +156,8 @@ class NotificationService : Service() {
                 ServerStore.setLastInboxId(this, server.id, after)
                 backoff = 10_000L
             } catch (e: Exception) {
-                sleep(gen, backoff)
+                ServerPath.toggle(this, server) // extern <-> intern (intern nur auf Arbeit/bei unbekanntem Standort)
+                sleep(gen, if (server.internalUrl.isNotEmpty()) minOf(backoff, 20_000L) else backoff)
                 backoff = minOf(backoff * 2, 300_000L)
             }
         }

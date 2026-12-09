@@ -26,7 +26,7 @@ object Updater {
 
     /** Blockierend; null = kein Update (oder Server ohne App-Datei). */
     fun fetchInfo(server: Server): UpdateInfo? {
-        val conn = URL("${server.url}/static/app/latest.json").openConnection() as HttpURLConnection
+        val conn = URL("${ServerPath.base(server)}/static/app/latest.json").openConnection() as HttpURLConnection
         conn.connectTimeout = 10_000
         conn.readTimeout = 10_000
         try {
@@ -36,7 +36,7 @@ object Updater {
             if (code <= BuildConfig.VERSION_CODE) return null
             return UpdateInfo(
                 j.getString("versionName"), code,
-                server.url + j.optString("apk", "/static/app/clubhub.apk"),
+                ServerPath.base(server) + j.optString("apk", "/static/app/clubhub.apk"),
                 j.optString("sha256").ifEmpty { null }, j.optLong("size", -1)
             )
         } finally {
