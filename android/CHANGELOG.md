@@ -9,15 +9,15 @@ vollständigen Diff). Die Uhrzeiten sind Zeitpunkte der Commits und geben den Ar
 wieder – sie sind keine gemessene Arbeitszeit (Abstimmung, Tests am Handy und Wartezeiten
 sind darin nicht abgebildet).
 
-## [1.7.5] - 2026-11-28
-- **Foto-Upload bei „Neue Meldung":** Gewählte Fotos werden jetzt zuerst in den Zwischenspeicher der App kopiert und von dort an die Seite übergeben. Anlass (Fehlerprotokoll 23.11.): Die Seite konnte den Verweis der Android-Fotoauswahl nicht lesen (`NotReadableError`), die Meldung kam nie an. Kopien werden nach einem Tag gelöscht; der Schritt erscheint als „Dateiauswahl kopiert" im Fehlerprotokoll.
-
 ## [1.8.0] - 2026-12-09
 - **Interne Adresse als Rückfall** (Anlass: Probleme mit der externen Erreichbarkeit des Servers auf Arbeit): Jeder Server kann in „Server verwalten" zusätzlich eine **interne Adresse** haben (optional, z. B. `http://192.168.1.20:8055`; ohne Schema wird `http://` ergänzt).
   - Beim Öffnen eines Servers mit interner Adresse prüft die App kurz (höchstens ca. 3,5 s, beide Adressen gleichzeitig), welche erreichbar ist. Die externe hat Vorrang; nur wenn sie nicht antwortet, wird die interne genutzt (Hinweis „extern nicht erreichbar – interne Adresse").
   - Die interne Adresse wird nur versucht, wenn der Standort nicht dagegen spricht: auf Arbeit oder bei unbekanntem Standort ja, bei bekanntem Standort woanders (Arbeit gesetzt) nein. Ohne gesetzten Arbeitsort immer.
   - Fällt die externe Adresse mitten in der Sitzung aus (Fehler/Zeitüberschreitung), wechselt die App ebenfalls auf die interne; auch der Hintergrunddienst für Mitteilungen und der Offline-Schnappschuss wechseln bei Fehlern zwischen extern und intern.
   - Hinweis: Anmeldung und Cookies gehören zur jeweiligen Adresse – unter der internen Adresse ist einmalig eine eigene Anmeldung nötig. Links und NFC-Tags mit der internen Adresse öffnen sich ebenfalls in der App. Bei https mit selbst signiertem Zertifikat funktioniert die interne Adresse nicht (dann `http://` verwenden).
+
+## [1.7.5] - 2026-11-28
+- **Foto-Upload bei „Neue Meldung":** Gewählte Fotos werden jetzt zuerst in den Zwischenspeicher der App kopiert und von dort an die Seite übergeben. Anlass (Fehlerprotokoll 23.11.): Die Seite konnte den Verweis der Android-Fotoauswahl nicht lesen (`NotReadableError`), die Meldung kam nie an. Kopien werden nach einem Tag gelöscht; der Schritt erscheint als „Dateiauswahl kopiert" im Fehlerprotokoll.
 
 ## [1.7.4] - 2026-11-10
 - **Zoomen mit zwei Fingern (Pinch-Zoom) funktioniert jetzt** – vor allem bei „Originalgröße" von Meldungsfotos: Das Bild erschien bisher in voller Pixelgröße und ließ sich weder verkleinern noch vergrößern, weil der Zoom im WebView der App ausgeschaltet war. Jetzt wird das Bild zuerst auf Bildschirmbreite eingepasst und lässt sich mit zwei Fingern vergrößern und wieder verkleinern (auch auf den übrigen Seiten); „Zurück" führt zur Meldung.
